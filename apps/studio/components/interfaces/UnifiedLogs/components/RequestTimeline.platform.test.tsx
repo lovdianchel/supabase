@@ -130,6 +130,7 @@ function renderPanel(
     scope,
     flag = true,
     enableTracesWaterfall = true,
+    tracesPreview = true,
     timezone,
     selectedLog,
     onSelectRow,
@@ -138,6 +139,7 @@ function renderPanel(
     scope?: UnifiedLogsScope
     flag?: boolean | null
     enableTracesWaterfall?: boolean
+    tracesPreview?: boolean
     timezone?: string
     selectedLog?: ColumnSchema
     onSelectRow?: (id: string) => void
@@ -193,6 +195,9 @@ function renderPanel(
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   queryClient.setQueryData(miscKeys.enabledFeaturesOverride(), { disabled_features: [] })
   if (timezone) localStorage.setItem(LOCAL_STORAGE_KEYS.UI_TIMEZONE, JSON.stringify(timezone))
+  // The Trace tab is a feature preview, so the opt-in has to be in place before the
+  // provider reads it on mount.
+  localStorage.setItem(LOCAL_STORAGE_KEYS.UI_PREVIEW_TRACES, String(tracesPreview))
   customRender(
     <FeatureFlagContext.Provider
       value={{
@@ -214,7 +219,10 @@ function renderPanel(
 
 describe('request timeline tab', () => {
   beforeEach(() => routerMock.setCurrentUrl('/project/default/logs'))
-  afterEach(() => localStorage.removeItem(LOCAL_STORAGE_KEYS.UI_TIMEZONE))
+  afterEach(() => {
+    localStorage.removeItem(LOCAL_STORAGE_KEYS.UI_TIMEZONE)
+    localStorage.removeItem(LOCAL_STORAGE_KEYS.UI_PREVIEW_TRACES)
+  })
   const openTimeline = async (user: ReturnType<typeof userEvent.setup>) => {
     await user.click(screen.getByRole('tab', { name: 'Timeline' }))
     return screen.findByRole('list', { name: 'Related logs' })
@@ -413,6 +421,15 @@ describe('request timeline tab', () => {
   it('hides the Trace tab when enableTracesWaterfall is off', async () => {
     mockTrace()
     const { queryClient } = renderPanel(tracedRows, { enableTracesWaterfall: false })
+
+    await screen.findByRole('tab', { name: 'Timeline' })
+    expect(screen.queryByRole('tab', { name: 'Trace' })).not.toBeInTheDocument()
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0))
+  })
+
+  it('hides the Trace tab when the feature preview is not opted into', async () => {
+    mockTrace()
+    const { queryClient } = renderPanel(tracedRows, { tracesPreview: false })
 
     await screen.findByRole('tab', { name: 'Timeline' })
     expect(screen.queryByRole('tab', { name: 'Trace' })).not.toBeInTheDocument()
